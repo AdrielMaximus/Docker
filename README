@@ -1,0 +1,265 @@
+# 📚 Biblioteca Simples com Docker Compose
+
+Este projeto é um **ambiente de desenvolvimento iniciante** usando **Docker Compose**, com o objetivo de demonstrar a integração entre **API (Node.js)**, **Banco de Dados (PostgreSQL)** e **NGINX (proxy reverso)**.
+
+O sistema permite consultar se um livro existe no banco e se ele já foi lido.
+
+---
+
+## 🧠 Visão Geral da Arquitetura
+
+```
+Navegador
+   ↓
+NGINX (porta 80)
+   ↓
+API Node.js (porta interna 3000)
+   ↓
+PostgreSQL (porta interna 5432)
+```
+
+* O **NGINX** organiza o acesso externo
+* A **API** processa a lógica
+* O **Banco** armazena os livros
+* Tudo roda em containers isolados
+
+---
+
+## 📁 Estrutura do Projeto
+
+```
+projeto/
+├── docker-compose.yml
+├── .env
+├── db/
+│   └── init.sql
+├── app/
+│   ├── package.json
+│   └── index.js
+└── nginx/
+    └── default.conf
+```
+
+---
+
+## 🐘 Banco de Dados (PostgreSQL)
+
+O banco é inicializado automaticamente quando o container sobe pela primeira vez.
+
+### `db/init.sql`
+
+```sql
+CREATE TABLE books (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  read BOOLEAN NOT NULL
+);
+
+INSERT INTO books (title, read) VALUES
+('Eu sou o número quatro', true),
+('O poder dos seis', true),
+('A ascensão dos nove', true),
+('A queda de cinco', true),
+('A vingança de sete', true),
+('O destino da número dez', true),
+('Unidos somos um', false),
+('Hobbit', true),
+('Nicolau São Norte e a Batalha Contra o Rei dos Pesadelos', true),
+('Coelhoberto Pascoal e os ovos guerreiros no centro da Terra', true),
+('Moby Dick', false),
+('Dom Quixote', false),
+('Aljubarrota', false),
+('Górgias', false),
+('Apologia de Sócrates', false),
+('Críton', false),
+('O Banquete', false),
+('Fédon', false),
+('Parmênides', false),
+('Teeteto', false),
+('O Sofista', false),
+('A morte de Ivan Ilitch', false);
+```
+
+---
+
+## ⚙️ API (Node.js + Express)
+
+A API expõe um endpoint simples para buscar livros pelo título.
+
+### `app/package.json`
+
+```json
+{
+  "name": "books-api",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "express": "^4.18.2",
+    "pg": "^8.11.0"
+  }
+}
+```
+
+### `app/index.js`
+
+```js
+const express = require('express');
+const { Pool } = require('pg');
+
+const app = express();
+
+const pool = new Pool({
+  host: 'db',
+  user: process.env.POSTGRES_USER,
+  password: process.env.POSTGRES_PASSWORD,
+  database: process.env.POSTGRES_DB,
+});
+
+app.get('/book', async (req, res) => {
+  const { title } = req.query;
+
+  const result = await pool.query(
+    'SELECT read FROM books WHERE title ILIKE $1',
+    [title]
+  );
+
+  if (result.rows.length === 0) {
+    return res.json({ found: false });
+  }
+
+  res.json({
+    found: true,
+    read: result.rows[0].read,
+  });
+});
+
+app.listen(3000, () => {
+  console.log('API rodando na porta 3000');
+});
+```
+
+---
+
+## 🌐 NGINX (Proxy Reverso)
+
+Responsável por receber as requisições HTTP e encaminhar para a API.
+
+### `nginx/default.conf`
+
+```nginx
+server {
+  listen 80;
+
+  location / {
+    proxy_pass http://app:3000;
+  }
+}
+```
+
+---
+
+## 🐳 Docker Compose
+
+Arquivo central que orquestra todos os serviços.
+
+### `docker-compose.yml`
+
+```yaml
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15
+    env_file:
+      - .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  app:
+    image: node:18
+    working_dir: /app
+    volumes:
+      - ./app:/app
+    command: sh -c "npm install && node index.js"
+    env_file:
+      - .env
+    depends_on:
+      - db
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+```
+
+---
+
+## 🔐 Variáveis de Ambiente
+
+### `.env`
+
+```env
+POSTGRES_DB=booksdb
+POSTGRES_USER=booksuser
+POSTGRES_PASSWORD=bookspass
+```
+
+---
+
+## ▶️ Como Executar
+
+```bash
+docker compose up
+```
+
+---
+
+## 🧪 Como Testar
+
+No navegador ou terminal:
+
+```
+http://localhost/book?title=Moby%20Dick
+```
+
+Resposta esperada:
+
+```json
+{ "found": true, "read": true }
+```
+
+Livro inexistente:
+
+```json
+{ "found": false }
+```
+
+---
+
+## 🎯 Objetivo do Projeto
+
+* Aprender Docker Compose
+* Entender comunicação entre containers
+* Inicializar banco automaticamente
+* Usar proxy reverso com NGINX
+
+---
+
+## 🚀 Próximos Passos (opcional)
+
+* Criar HTML com formulário
+* Adicionar endpoint POST
+* Autenticação
+* Deploy em VPS
+
+---
+
+✅ Projeto ideal para **portfólio iniciante em DevOps / Backend**
