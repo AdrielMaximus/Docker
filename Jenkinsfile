@@ -1,12 +1,14 @@
 pipeline {
   agent {
-    docker{
-        image 'docker:27-cli'
-        args '-v /var/run/docker.sock:/var/run/docker.sock'
+    docker {
+      image 'docker:27-cli'
+      args '-v /var/run/docker.sock:/var/run/docker.sock'
     }
   }
+
   environment {
-    IMAGE_NAME = "seu_usuario_dockerhub/books-api"
+    DOCKERHUB_USER = 'adrielmaximus'
+    IMAGE_NAME = 'backup'
   }
 
   stages {
@@ -19,28 +21,36 @@ pipeline {
 
     stage('Build Image') {
       steps {
-        sh 'docker build -t $IMAGE_NAME .'
+        script {
+          def DATE = sh(
+            script: "date +%Y-%m-%d",
+            returnStdout: true
+          ).trim()
+
+          env.TAG = "${IMAGE_NAME}-${DATE}"
+
+          sh """
+            docker build -t ${DOCKERHUB_USER}/${TAG} .
+          """
+        }
       }
     }
 
-    stage('Test') {
-      steps {
-        sh 'docker run --rm $IMAGE_NAME node -e "console.log(\'tests ok\')"'
-      }
-    }
-
-    stage('Push to Docker Hub') {
+    stage('Login Docker Hub') {
       steps {
         withCredentials([usernamePassword(
           credentialsId: 'dockerhub-creds',
-          usernameVariable: 'DOCKER_USER',
-          passwordVariable: 'DOCKER_PASS'
+          usernameVariable: 'USER',
+          passwordVariable: 'PASS'
         )]) {
-          sh '''
-            echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin
-            docker push $IMAGE_NAME
-          '''
+          sh 'echo $PASS | docker login -u $USER --password-stdin'
         }
+      }
+    }
+
+    stage('Push Image') {
+      steps {
+        sh 'docker push ${DOCKERHUB_USER}/${TAG}'
       }
     }
   }
