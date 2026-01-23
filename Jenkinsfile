@@ -1,57 +1,53 @@
 pipeline {
-  agent {
-    docker {
-      image 'docker:27-cli'
-      args '-v /var/run/docker.sock:/var/run/docker.sock'
-    }
-  }
+    agent any
 
-  environment {
-    DOCKERHUB_USER = 'adrielmaximus'
-    IMAGE_NAME = 'backup'
-  }
-
-  stages {
-
-    stage('Checkout') {
-      steps {
-        checkout scm
-      }
+    environment {
+        DOCKER_USER = 'adrielmaximus'
+        IMAGE_NAME = 'backup'
     }
 
-    stage('Build Image') {
-      steps {
-        script {
-          def DATE = sh(
-            script: "date +%Y-%m-%d",
-            returnStdout: true
-          ).trim()
+    stages {
 
-          env.TAG = "${IMAGE_NAME}-${DATE}"
-
-          sh """
-            docker build -t ${DOCKERHUB_USER}/${TAG} .
-          """
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/AdrielMaximus/Docker'
+            }
         }
-      }
-    }
 
-    stage('Login Docker Hub') {
-      steps {
-        withCredentials([usernamePassword(
-          credentialsId: 'dockerhub-creds',
-          usernameVariable: 'USER',
-          passwordVariable: 'PASS'
-        )]) {
-          sh 'echo $PASS | docker login -u $USER --password-stdin'
+        stage('Build Image') {
+            steps {
+                script {
+                    def date = sh(
+                        script: "date +%Y-%m-%d",
+                        returnStdout: true
+                    ).trim()
+
+                    env.IMAGE_TAG = "${IMAGE_NAME}-${date}"
+
+                    sh """
+                        docker build -t ${DOCKER_USER}/${IMAGE_TAG} .
+                    """
+                }
+            }
         }
-      }
-    }
 
-    stage('Push Image') {
-      steps {
-        sh 'docker push ${DOCKERHUB_USER}/${TAG}'
-      }
+        stage('Login Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh "echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin"
+                }
+            }
+        }
+
+        stage('Push Image') {
+            steps {
+                sh "docker push ${DOCKER_USER}/${IMAGE_TAG}"
+            }
+        }
     }
-  }
 }
