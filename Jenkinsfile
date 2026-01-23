@@ -1,6 +1,10 @@
 pipeline {
-  agent any
-
+  agent {
+    docker{
+        image 'docker:27-cli'
+        args '-v /var/run/docker.sock:/var/run/docker.sock'
+    }
+  }
   environment {
     IMAGE_NAME = "seu_usuario_dockerhub/books-api"
   }
